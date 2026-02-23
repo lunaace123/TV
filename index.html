@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Live.TV - Stream</title>
+    
+    <!-- HLS.js for streaming -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'fb-blue': '#1877F2',
+                        'fb-dark': '#0d47a1',
+                        'netflix-black': '#141414',
+                        'netflix-dark': '#181818',
+                        'netflix-gray': '#2F2F2F'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'gradient-x': 'gradient-x 15s ease infinite',
+                        'fade-in': 'fadeIn 0.5s ease-in-out',
+                        'slide-up': 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+                    },
+                    keyframes: {
+                        'gradient-x': {
+                            '0%, 100%': {
+                                'background-size': '200% 200%',
+                                'background-position': 'left center'
+                            },
+                            '50%': {
+                                'background-size': '200% 200%',
+                                'background-position': 'right center'
+                            },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #000;
+            color: #fff;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            /* Disable text selection */
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            cursor: default !important;
+        }
+
+        /* Allow selection only in input fields */
+        input, textarea {
+            user-select: text !important;
+            -webkit-user-select: text !important;
+            -moz-user-select: text !important;
+            -ms-user-select: text !important;
+        }
+
+        /* Disable image dragging */
+        img {
+            -webkit-user-drag: none;
+            -khtml-user-drag: none;
+            -moz-user-drag: none;
+            -o-user-drag: none;
+            user-drag: none;
+        }
+
+        /* Animated Background */
+        .animated-bg {
+            background: linear-gradient(-45deg, #000000, #0a0a0a, #051020, #000000);
+            background-size: 400% 400%;
+            animation: gradient-bg 15s ease infinite;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        @keyframes gradient-bg {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Hide Scrollbar but allow scroll */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Glassmorphism */
+        .glass {
+            background: rgba(20, 20, 20, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* Card Hover Effects */
+        .channel-card {
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.3s ease;
+        }
+        .channel-card:hover {
+            transform: scale(1.05);
+            z-index: 10;
+            box-shadow: 0 10px 30px rgba(24, 119, 242, 0.3);
+        }
+        
+        /* Video Player UI */
+        .player-overlay {
+            background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 40%, transparent 60%, rgba(0,0,0,0.8) 100%);
+        }
+
+        /* Range Input Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #1877F2;
+            cursor: pointer;
+            margin-top: -6px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #444;
+            border-radius: 2px;
+        }
+
+        /* Auto-refresh indicator */
+        .refresh-indicator {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(24, 119, 242, 0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .refresh-indicator.show {
+            opacity: 1;
+        }
+
+        /* Buffering indicator */
+        .buffering-indicator {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 6px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col" oncontextmenu="return false" onselectstart="return false" ondragstart="return false">
+
+    <!-- Auto-refresh indicator -->
+    <div id="refreshIndicator" class="refresh-indicator">
+        <i class="fas fa-sync-alt fa-spin"></i>
+        <span>Refreshing stream...</span>
+    </div>
+
+    <!-- Background Animation Layer -->
+    <div class="animated-bg"></div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div id="app" class="relative z-10 w-full min-h-screen flex flex-col">
+        
+        <!-- HOME VIEW -->
+        <div id="home-view" class="flex-1 flex flex-col transition-opacity duration-500">
+            
+            <!-- Navbar -->
+            <nav class="glass sticky top-0 z-50 px-4 py-3 md:px-8 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="text-fb-blue text-3xl font-extrabold tracking-tighter cursor-pointer" onclick="location.reload()">
+                        LIVE<span class="text-white">.TV</span>
+                    </div>
+                </div>
+                
+                <!-- Desktop/Tablet Search -->
+                <div class="hidden md:flex items-center bg-netflix-gray bg-opacity-50 rounded-full px-4 py-1.5 border border-white/10 focus-within:border-fb-blue transition-colors w-64">
+                    <i class="fas fa-search text-gray-400"></i>
+                    <input type="text" id="desktop-search" placeholder="Search channels..." 
+                           class="bg-transparent border-none outline-none text-white text-sm ml-2 w-full placeholder-gray-400">
+                </div>
+
+                <!-- Mobile Search Icon (Toggles Input) -->
+                <button id="mobile-search-btn" class="md:hidden text-white text-lg">
+                    <i class="fas fa-search"></i>
+                </button>
+            </nav>
+
+            <!-- Mobile Search Bar (Collapsible) -->
+            <div id="mobile-search-bar" class="hidden md:hidden px-4 py-2 glass animate-slide-up">
+                <div class="flex items-center bg-netflix-gray rounded-lg px-3 py-2">
+                    <i class="fas fa-search text-gray-400 text-sm"></i>
+                    <input type="text" id="mobile-search" placeholder="Search..." 
+                           class="bg-transparent border-none outline-none text-white text-sm ml-2 w-full">
+                </div>
+            </div>
+
+            <!-- Hero Section (Featured) -->
+            <header class="relative w-full h-[50vh] md:h-[60vh] flex items-end justify-start overflow-hidden">
+                <!-- Dynamic Hero Background -->
+                <div class="absolute inset-0 z-0">
+                    <img id="hero-bg" src="https://picsum.photos/1920/1080?blur=2" alt="Hero" class="w-full h-full object-cover opacity-60">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent"></div>
+                </div>
+                
+                <div class="relative z-10 p-6 md:p-12 w-full max-w-4xl animate-slide-up">
+                    <span class="inline-block px-2 py-0.5 mb-2 text-xs font-bold bg-fb-blue text-white rounded-sm uppercase tracking-wide">Live Now</span>
+                    <h1 class="text-4xl md:text-6xl font-extrabold mb-3 leading-tight drop-shadow-lg">
+                        Ultimate Streaming <br><span class="text-fb-blue">Experience</span>
+                    </h1>
+                    <p class="text-gray-300 mb-6 max-w-lg text-sm md:text-base line-clamp-2">
+                        Watch your favorite 90s nostalgia channels, news, and entertainment live. Optimized for your device, free forever.
+                    </p>
+                    <div class="flex gap-4">
+                        <button onclick="playRandomChannel()" class="bg-white text-black px-6 py-2.5 rounded hover:bg-gray-200 transition-colors font-bold flex items-center gap-2">
+                            <i class="fas fa-play"></i> Play Random
+                        </button>
+                        <button onclick="scrollToGrid()" class="bg-gray-600/70 backdrop-blur-md text-white px-6 py-2.5 rounded hover:bg-gray-500/70 transition-colors font-semibold flex items-center gap-2">
+                            <i class="fas fa-info-circle"></i> Browse All
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Channels Grid -->
+            <main class="flex-1 px-4 py-8 md:px-12 md:py-12 bg-black/40 backdrop-blur-sm" id="channels-section">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl md:text-2xl font-bold text-white">Trending Now</h2>
+                    <div class="flex gap-2 text-xs text-gray-400">
+                        <span class="text-fb-blue font-bold cursor-pointer">All</span>
+                        <span class="hover:text-white cursor-pointer transition">News</span>
+                        <span class="hover:text-white cursor-pointer transition">Entertainment</span>
+                    </div>
+                </div>
+                
+                <div id="channels-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-6">
+                    <!-- Cards injected via JS -->
+                </div>
+
+                <!-- Empty State -->
+                <div id="no-results" class="hidden flex-col items-center justify-center py-20 text-center">
+                    <i class="fas fa-ghost text-4xl text-gray-600 mb-4"></i>
+                    <p class="text-gray-400">No channels found.</p>
+                </div>
+            </main>
+
+            <!-- Footer -->
+            <footer class="py-8 text-center text-gray-600 text-xs md:text-sm bg-black/80">
+                <p>&copy; 2023 Live.TV. No Login Required.</p>
+            </footer>
+        </div>
+
+        <!-- PLAYER VIEW (Hidden by default) -->
+        <div id="player-view" class="fixed inset-0 z-[100] bg-black hidden flex-col justify-center items-center">
+            
+            <!-- Video Container -->
+            <div class="relative w-full h-full bg-black flex items-center justify-center group">
+                <video id="video-player" class="w-full h-full object-contain" playsinline></video>
+                
+                <!-- Loading Spinner -->
+                <div id="spinner" class="absolute inset-0 flex items-center justify-center bg-black/50 z-10">
+                    <div class="w-12 h-12 border-4 border-fb-blue border-t-transparent rounded-full animate-spin"></div>
+                </div>
+
+                <!-- Buffering Indicator -->
+                <div id="bufferingIndicator" class="buffering-indicator hidden">
+                    <i class="fas fa-circle-notch fa-spin"></i>
+                    <span>Buffering...</span>
+                </div>
+
+                <!-- Error Message -->
+                <div id="error-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-black/90 z-20 hidden text-center px-4">
+                    <i class="fas fa-exclamation-triangle text-yellow-500 text-4xl mb-3"></i>
+                    <p class="text-white font-bold mb-2">Stream Unavailable</p>
+                    <button onclick="retryStream()" class="px-4 py-2 bg-fb-blue rounded text-sm font-bold mt-2">Retry</button>
+                    <button onclick="closePlayer()" class="mt-4 text-gray-400 text-sm hover:text-white">Go Back</button>
+                </div>
+
+                <!-- Overlay Controls (Visible on Hover/Tap) -->
+                <div id="controls-overlay" class="absolute inset-0 flex flex-col justify-between opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none player-overlay">
+                    
+                    <!-- Top Bar -->
+                    <div class="p-4 md:p-8 flex items-center justify-between pointer-events-auto">
+                        <button onclick="closePlayer()" class="text-white/80 hover:text-white hover:scale-110 transition-transform p-2 rounded-full bg-black/20 backdrop-blur-md">
+                            <i class="fas fa-arrow-left text-2xl"></i>
+                        </button>
+                        <div class="text-right">
+                            <h3 id="player-title" class="text-white font-bold text-lg shadow-black drop-shadow-md">Channel Name</h3>
+                            <div class="flex items-center justify-end gap-2 text-red-600 animate-pulse">
+                                <div class="w-2 h-2 bg-red-600 rounded-full"></div>
+                                <span class="text-xs font-bold uppercase tracking-wider">Live</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Center Play/Pause (Big) -->
+                    <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <button id="big-play-btn" class="text-white/80 text-6xl opacity-0 transition-opacity duration-200 scale-150">
+                            <i class="fas fa-play"></i>
+                        </button>
+                    </div>
+
+                    <!-- Bottom Bar -->
+                    <div class="p-4 md:p-8 pointer-events-auto bg-gradient-to-t from-black via-black/60 to-transparent">
+                        <div class="flex items-center gap-6">
+                            <button id="play-pause" class="text-white hover:text-fb-blue transition text-2xl">
+                                <i class="fas fa-pause"></i>
+                            </button>
+                            
+                            <!-- Volume (Desktop) -->
+                            <div class="hidden md:flex items-center gap-3 group/vol">
+                                <button id="mute-btn" class="text-white hover:text-fb-blue transition text-xl w-8">
+                                    <i class="fas fa-volume-up"></i>
+                                </button>
+                                <input type="range" id="vol-slider" min="0" max="1" step="0.1" value="1" class="w-24 h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer">
+                            </div>
+
+                            <div class="flex-1"></div>
+
+                            <button id="pip-btn" class="text-white hover:text-fb-blue transition text-xl hidden sm:block" title="Picture in Picture">
+                                <i class="fas fa-clone"></i>
+                            </button>
+                            
+                            <button id="fullscreen-btn" class="text-white hover:text-fb-blue transition text-xl">
+                                <i class="fas fa-expand"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // === SECURITY PROTECTION ===
+        (function() {
+            'use strict';
+            
+            // Disable all context menus (right-click)
+            document.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                return false;
+            });
+            
+            // Disable text selection
+            document.addEventListener('selectstart', function(e) {
+                e.preventDefault();
+                return false;
+            });
+            
+            // Disable drag and drop
+            document.addEventListener('dragstart', function(e) {
+                e.preventDefault();
+                return false;
+            });
+            
+            // Block keyboard shortcuts for dev tools
+            document.addEventListener('keydown', function(e) {
+                // Block F12
+                if (e.key === 'F12' || e.keyCode === 123) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+                
+                // Block Ctrl+Shift+I (Chrome, Firefox, Edge)
+                if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.keyCode === 73)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+                
+                // Block Ctrl+Shift+J (Chrome)
+                if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j' || e.keyCode === 74)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+                
+                // Block Ctrl+Shift+C (Chrome, Firefox)
+                if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c' || e.keyCode === 67)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+                
+                // Block Ctrl+U (View source)
+                if (e.ctrlKey && (e.key === 'U' || e.key === 'u' || e.keyCode === 85)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+                
+                // Block Ctrl+S (Save page)
+                if (e.ctrlKey && (e.key === 'S' || e.key === 's' || e.keyCode === 83)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }
+            });
+            
+            // Override console methods to prevent debugging
+            window.console = {
+                log: function(){},
+                debug: function(){},
+                info: function(){},
+                warn: function(){},
+                error: function(){},
+                dir: function(){},
+                dirxml: function(){},
+                table: function(){},
+                trace: function(){},
+                group: function(){},
+                groupCollapsed: function(){},
+                groupEnd: function(){},
+                clear: function(){},
+                count: function(){},
+                assert: function(){},
+                profile: function(){},
+                profileEnd: function(){}
+            };
+            
+        })();
+
+        // --- DATA ---
+        const channels = [
+            {
+                id: 'safari',
+                name: "Safari TV",
+                logo: "https://imgs.search.brave.com/0LQ1hLdHt1Vy9bRcD_urRCEB_ulMzH2CHMTwfxrwdSs/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3l0/Yy9BSWRyb19sVWlf/S1pibk5yMElZY0Rv/RS1RWGtjRXdKSFdO/R2NiY2UyMDNmeWxi/d1llOTA9czkwMC1j/LWstYzB4MDBmZmZm/ZmYtbm8tcmo",
+                stream: "https://j78dp346yq5r-hls-live.5centscdn.com/safari/live.stream/chunks.m3u8",
+                category: "Travel"
+            },
+            {
+                id: 'amirtha',
+                name: "Amirtha",
+                logo: "https://imgs.search.brave.com/p0cHcQiv9ren3zKoCYE86Yx3q62VyN4rT9OlzaA_Oyw/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly9zdGF0/aWMud2l4c3RhdGlj/LmNvbS9tZWRpYS9j/MDg5NDhfZGM1Mzc0/YmZmN2JiNDE2N2Iw/ZGY3ZmM4NzE1ODk0/MTklN0VtdjIucG5n/L3YxL2ZpdC93XzI1/MDAsaF8xMzMwLGFs/X2MvYzA4OTQ4X2Rj/NTM3NGJmZjdiYjQx/NjdiMGRmN2ZjODcx/NTg5NDE5JTdFbXYy/LnBuZw",
+                stream: "https://ddash74r36xqp.cloudfront.net/master_1000.m3u8",
+                category: "Entertainment"
+            },
+            {
+                id: 'kairali',
+                name: "Kairali TV",
+                logo: "https://imgs.search.brave.com/-TxvTJ73DMRV9B-vbqGlse8LkUYVBiy5qrPCdHTm80E/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3hR/eE9VaDhoQ2dBbVdx/T2gtMkI3U1h5cVZn/bHBnb0VvbmlkYldD/UkpfVjNwWEtwLUxl/N0ZxUHdoZXJ6cGtw/S2pVWHRlamRlTTJn/PXM5MDAtYy1rLWMw/eDAwZmZmZmZmLW5v/LXJq",
+                stream: "https://mumt01.tangotv.in/KAIRALI/tracks-v2a1/mono.m3u8",
+                category: "General"
+            },
+            {
+                id: 'kairali-we',
+                name: "Kairali WE",
+                logo: "https://imgs.search.brave.com/YN3Ok4sZ66kYShhM0Y_V_r2Q9sLxcgKGMWzNBw-gOr4/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly9qaW90/dmltYWdlcy5jZG4u/amlvLmNvbS9kYXJl/X2ltYWdlcy9pbWFn/ZXMvMjAwLy0vS2Fp/cmFsaV9XRV9UVi5w/bmc",
+                stream: "https://cdn-3.pishow.tv/live/1530/1530_1.m3u8",
+                category: "Youth"
+            },
+            {
+                id: 'kairali-news',
+                name: "Kairali News",
+                logo: "https://imgs.search.brave.com/47stzMbQN6wXhamaepeCTI6XhBybZJpoNDvWguC0AL4/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL29Z/Q0pTTkNSUU1pbnlt/QUNRbU9WamtRd1R2/alRYV1dBSkJ3Yy1N/MWUwMC1CMkROZ055/WkZTck5oZDBMdTZv/YUFLS19WNVpGcXds/ND1zOTAwLWMtay1j/MHgwMGZmZmZmZi1u/by1yag",
+                stream: "https://cdn-3.pishow.tv/live/1469/1469_1.m3u8",
+                category: "News"
+            },
+            {
+                id: 'mazhavil',
+                name: "Mazhavil Manorama",
+                logo: "https://imgs.search.brave.com/90EfOMUffqNi6Qes5XVaeD4omVJrRfV6bP7OODme-Pg/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3l0/Yy9BSWRyb19uOEM4/NjBfX0VnajZCTGV0/OENXelZEVWZuaU1K/S3FFTkNTamRJaXdJ/X1psZWM9czkwMC1j/LWstYzB4MDBmZmZm/ZmYtbm8tcmo",
+                stream: "https://8ed7ae6137464705a7770b3fdae97f25.mediatailor.eu-west-1.amazonaws.com/v1/manifest/a0d007312bfd99c47f76b77ae26b1ccdaae76cb1/mazhavilmanorama_nim_https/53aaef3b-9136-41fb-8833-07ffbae8c0cc/0.m3u8",
+                category: "Entertainment"
+            },
+            {
+                id: 'mediaone',
+                name: "Media One",
+                logo: "https://imgs.search.brave.com/aPcsBia55RoWxkd0_2opq137iKzrWQhRtu8DpBrPYAE/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3l0/Yy9BSWRyb19uRnFn/Q1FmazA5dkVXVVRK/OFlMSnFUYWFoVC1j/cWRYMWZQOC1ydjda/STVLb3M9czkwMC1j/LWstYzB4MDBmZmZm/ZmYtbm8tcmo",
+                stream: "https://cdn-3.pishow.tv/live/1481/1481_1.m3u8",
+                category: "News"
+            },
+            {
+                id: 'kerala-vision',
+                name: "Kerala Vision",
+                logo: "https://www.kccl.tv/images/logo.svg",
+                stream: "https://mumt03.tangotv.in/KERALAVISION/tracks-v1a1/mono.m3u8",
+                category: "General"
+            },
+            {
+                id: 'asianet-news',
+                name: "Asianet News",
+                logo: "https://imgs.search.brave.com/5WArFTsqzoYzSom4tdwCELF-h2O6q61qktMjN7S2wFo/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly93d3cu/bGl2ZWxhdy5pbi9o/LXVwbG9hZC8yMDIz/LzAzLzIwLzUwMHgz/MDBfNDY0MzE5LWFz/aWFuZXQtbmV3cy53/ZWJw",
+                stream: "https://asianetnews.vgcdn.net/vglive-sk-917600/playlist_2.m3u8",
+                category: "News"
+            },
+            {
+                id: 'v9-news',
+                name: "V9 News",
+                logo: "https://images.malayalamtv9.com/uploads/tv9-malyalam-logo.svg",
+                stream: "https://5a1178b42cc03.streamlock.net/8212/8212/chunklist_w845126522.m3u8",
+                category: "News"
+            },
+            {
+                id: 'darshana-tv',
+                name: "Darshana TV",
+                logo: "https://imgs.search.brave.com/DJG--bNPmzJUWZGulncN4qj2jB7r4-uBy1kt652IFp4/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly9kMjI5/a3Bic2I1amV2eS5j/bG91ZGZyb250Lm5l/dC9zdC1hay95dXBw/dHYvb2dfaW1hZ2Uv/REFyc2hhbmEtVFYu/cG5n",
+                stream: "https://mumt04.tangotv.in/DARSHANATV/tracks-v2a1/mono.m3u8",
+                category: "Entertainment"
+            },
+            {
+                id: 'dd-malayalam',
+                name: "DD Malayalam",
+                logo: "https://imgs.search.brave.com/p_GX6regdjaXZiOUxi705gTbFVn8HmMkRT8iuv0HQuE/rs:fit:0:180:1:0/g:ce/aHR0cHM6Ly9hc3Nl/dHMuYWlydGVsLmlu/L3N0YXRpYy1hc3Nl/dHMvY21zL2R0aC9p/bWFnZXMvY2hhbm5l/bGxvZ28tbmV3L2Rk/JTIwbWFsYXlhbGFt/JTIwbGNuJTIwODcx/JTIwMjY0eDE0NC5w/bmc",
+                stream: "https://d2lk5u59tns74c.cloudfront.net/out/v1/c313674ffced4c9a90f1bba436df2b9b/index_3.m3u8",
+                category: "General"
+            },
+            {
+                id: 'harvest-tv-keralam',
+                name: "Harvest TV Keralam",
+                logo: "https://imgs.search.brave.com/YV-iSqgsiY1byjLmKSPXuFv9EHamLEHq3C-ygLPo-l4/rs:fit:0:180:1:0/g:ce/aHR0cHM6Ly93d3cu/bHluZ3NhdC5jb20v/bG9nby90di9oaC9o/YXJ2ZXN0LXR2LWtl/cmFsYW0taW4ucG5n",
+                stream: "https://7mbd4ogkr3gx-hls-live.wmncdn.net/harvestenglish/d1796a22d24e8696c7d5d0b5c349fdd2.sdp/chunks.m3u8",
+                category: "Religious"
+            },
+            {
+                id: 'harvest-tv',
+                name: "Harvest TV",
+                logo: "https://imgs.search.brave.com/lJsTsKERnbZm4CpqOVmcjspjbm7s50PZtaeB5w320bA/rs:fit:0:180:1:0/g:ce/aHR0cHM6Ly9zdGF0/aWMud2lraWEubm9j/b29raWUubmV0L2xv/Z29wZWRpYS9pbWFn/ZXMvOS85Yi9IYXJ2/ZXN0X1RWLmpwZWcv/cmV2aXNpb24vbGF0/ZXN0L3NjYWxlLXRv/LXdpZHRoLWRvd24v/MjUwP2NiPTIwMTkx/MjMxMTkyNjAw",
+                stream: "https://7mbd4ogkr3gx-hls-live.wmncdn.net/harvesttvlive1/bbb19eae240ec100af921d511efc86a0.sdp/chunks.m3u8",
+                category: "Religious"
+            },
+            {
+                id: 'jaihind',
+                name: "Jaihind",
+                logo: "https://imgs.search.brave.com/W80j6bCjdZruKGuJLU0EI8IaPLudXJUNakovBei5At0/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9kMjI5/a3Bic2I1amV2eS5j/bG91ZGZyb250Lm5l/dC90di80ODAvMjcw/L2xhbmd1YWdlcy9q/YWloaW5kLXR2Lmpw/Zw",
+                stream: "https://yuppnimrestreammum.akamaized.net/260723/smil:jaihind1.smil/hdntl=exp=1770688900~acl=%2f*~data=hdntl~hmac=37f7f4070879b574788177a0527ddce94d26acb9412275c986b385be051b302f/chunklist_b1928000.m3u8",
+                category: "General"
+            },
+            {
+                id: 'janam-tv',
+                name: "Janam TV",
+                logo: "https://imgs.search.brave.com/JfvzgeO36efi9H7p6H66htYz_ZgzWtu74fnAoe1Wl9A/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9pMC53/cC5jb20vaGluZHVw/b3N0LmluL3dwLWNv/bnRlbnQvdXBsb2Fk/cy8yMDE3LzAzL0ph/bmFtVFYuanBnP3Jl/c2l6ZT02MzAsMzU4/JnNzbD0x",
+                stream: "https://yuppmedtaorire.akamaized.net/v1/master/a0d007312bfd99c47f76b77ae26b1ccdaae76cb1/janamtv_nim_https/140622/janamtv/../../../../../manifest/a0d007312bfd99c47f76b77ae26b1ccdaae76cb1/janamtv_nim_https/59a472d5-b476-4e4c-9a59-86f8904fcf3e/0.m3u8",
+                category: "News"
+            },
+            {
+                id: 'jeevan-tv',
+                name: "Jeevan TV",
+                logo: "https://imgs.search.brave.com/F9OYqxx_UcVajpoCHIAJX5Yzb8seL0o1ZdHfhVqN_qc/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9kMjI5/a3Bic2I1amV2eS5j/bG91ZGZyb250Lm5l/dC90di80ODAvMjcw/L2xhbmd1YWdlcy9q/ZWV2YW4tdHYuanBn",
+                stream: "https://cdn-3.pishow.tv/live/1467/1467_1.m3u8",
+                category: "Religious"
+            },
+            {
+                id: 'kappa-tv',
+                name: "Kappa TV",
+                logo: "https://imgs.search.brave.com/CN4GWY9J9OtEz8dyab1LfRo-6ImNuCJJ7G6fx5m6Tc8/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9qaW90/di5jYXRjaHVwLmNk/bi5qaW8uY29tL2Rh/cmVfaW1hZ2VzL2lt/YWdlcy9LYXBwYV9U/Vi5wbmc",
+                stream: "https://cdn-3.pishow.tv/live/1123/1123_1.m3u8",
+                category: "Entertainment"
+            },
+            {
+                id: 'kite-victers',
+                name: "Kite Victers",
+                logo: "https://imgs.search.brave.com/LTpO42FVUlMr_8I2f5mIcByQzcAxuMwlQecFrjiaLfk/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly93d3cu/bHluZ3NhdC5jb20v/bG9nby90di9ray9r/aXRlLXZpY3RlcnMt/aW4ucG5n",
+                stream: "https://932y4x26ljv8-hls-live.5centscdn.com/victers/tv.stream/chunks.m3u8",
+                category: "Education"
+            },
+            {
+                id: 'manorama-news',
+                name: "Manorama News",
+                logo: "https://imgs.search.brave.com/PJ07cdK2W1Cvn17HzO-Y5Qsgug_4rgkQT37D_MXnATo/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly93d3cu/b25saW5lY2hhbm5l/bHMubGl2ZS93cC1j/b250ZW50L3VwbG9h/ZHMvMjAxNy8wNS9t/YW5vcmFtYV9uZXdz/NC5wbmc",
+                stream: "https://mmtvnews1.akamaized.net/v1/master/673630b269b766886555eebfddd4f27f3de3ab50/mmtvNewsCampaign1/../../../manifest/673630b269b766886555eebfddd4f27f3de3ab50/mmtvNewsCampaign1/ae096e2a-3442-4f2c-aaf3-646b39695044/3.m3u8",
+                category: "News"
+            },
+            {
+                id: 'news-18-keralam',
+                name: "News 18 Keralam",
+                logo: "https://imgs.search.brave.com/fjcNaz7KzW9YqgFZtG7C1-ff_pGjBT1cUXqqGcApB4I/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3l0/Yy9BSWRyb19ub0VH/WW41Tkd1QUVsVGRu/SmNwM3ZBWkpZTjVi/TTlaRGpGYTdPZlZ4/cTJ4dz1zOTAwLWMt/ay1jMHgwMGZmZmZm/Zi1uby1yag",
+                stream: "https://n18syndication.akamaized.net/bpk-tv/News18_Kerala_NW18_MOB/output01/News18_Kerala_NW18_MOB-audio_98834_eng=98800-video=2293600.m3u8",
+                category: "News"
+            },
+            {
+                id: 'india-tv',
+                name: "India TV",
+                logo: "https://imgs.search.brave.com/PGHtHkkrQZYtkCX9f_34c9j07sLLaqVsi69_lTiZ2QA/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9kMjI5/a3Bic2I1amV2eS5j/bG91ZGZyb250Lm5l/dC90di80ODAvMjcw/L2xhbmd1YWdlcy9p/bmRpYS10di5qcGc",
+                stream: "https://m6gdavepdn93-hls-live.5centscdn.com/pravasi/d0dbe915091d400bd8ee7f27f0791303.sdp/chunks.m3u8",
+                category: "News"
+            },
+            {
+                id: 'real-news-kerala',
+                name: "Real News Kerala",
+                logo: "https://imgs.search.brave.com/xpL5jBJCF5tMqvpo9fCYgAbAdj7nY60-YuAWWtLhVHA/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3l0/Yy9BSWRyb19uUDd3/VjNCTjEybkVTTl9Z/LU0wcEQ5LXFPcmFh/Q3RsY0FpVFRIRjQw/ZW9zQT1zOTAwLWMt/ay1jMHgwMGZmZmZm/Zi1uby1yag",
+                stream: "https://bk7l298nyx53-hls-live.5centscdn.com/realnews/e7dee419f91aa9e65939d3677fb9c4f5.sdp/chunks.m3u8",
+                category: "News"
+            },
+            {
+                id: 'shalom',
+                name: "Shalom",
+                logo: "https://imgs.search.brave.com/5utPYjaDukWy7OYH6NvIgI1b8IyfeN3mQr3xaeMLeto/rs:fit:200:200:1:0/g:ce/aHR0cHM6Ly95dDMu/Z29vZ2xldXNlcmNv/bnRlbnQuY29tL3gy/UUtyaEczZU1SUkF0/VjNXZmYzYVRpZV9u/VkdsbF9fS0ZyMEEt/el9qejJLdmVmcjFB/cS1YaXZEOUF6TjBB/QVFUVHZ2N1l2NDlG/QT1zOTAwLWMtay1j/MHgwMGZmZmZmZi1u/by1yag",
+                stream: "https://d2c4zqo2rb5uf1.cloudfront.net/master_1080.m3u8",
+                category: "Religious"
+            },
+            {
+                id: '24-hours-news',
+                name: "24 Hours News",
+                logo: "https://imgs.search.brave.com/PUhlT50EfjMDHEenrVk_v6JisLkVthrC5Yie3AjdWXg/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9kMjI5/a3Bic2I1amV2eS5j/bG91ZGZyb250Lm5l/dC90di80ODAvMjcw/L2xhbmd1YWdlcy8y/NF9UVi5qcGc",
+                stream: "https://segment.yuppcdn.net/110322/channel24/110322/channel24_1800/chunks.m3u8",
+                category: "News"
+            }
+        ];
+
+        // --- GLOBAL VARIABLES ---
+        let hls = null;
+        let currentChannel = null;
+        const video = document.getElementById('video-player');
+        const homeView = document.getElementById('home-view');
+        const playerView = document.getElementById('player-view');
+        const spinner = document.getElementById('spinner');
+        const errorMsg = document.getElementById('error-msg');
+        const refreshIndicator = document.getElementById('refreshIndicator');
+        const bufferingIndicator = document.getElementById('bufferingIndicator');
+        
+        // --- AUTO REFRESH VARIABLES ---
+        let lastVideoTime = 0;
+        let stuckCounter = 0;
+        let bufferCounter = 0;
+        let healthCheckInterval = null;
+        let autoRefreshCount = 0;
+        let isManuallyPaused = false;
+        let lastNetworkState = -1;
+        let lastReadyState = -1;
+        
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderChannels(channels);
+            setupSearch();
+            setupPlayerControls();
+            
+            // Set random hero bg
+            document.getElementById('hero-bg').src = `https://picsum.photos/1920/1080?blur=2&random=${Math.random()}`;
+        });
+
+        // --- RENDER LOGIC ---
+        function renderChannels(list) {
+            const grid = document.getElementById('channels-grid');
+            const noRes = document.getElementById('no-results');
+            
+            grid.innerHTML = '';
+            
+            if (list.length === 0) {
+                noRes.classList.replace('hidden', 'flex');
+                return;
+            }
+            noRes.classList.replace('flex', 'hidden');
+
+            list.forEach(channel => {
+                const card = document.createElement('div');
+                card.className = 'channel-card relative bg-netflix-dark rounded-md overflow-hidden cursor-pointer group aspect-video shadow-lg border border-white/5';
+                card.onclick = () => loadChannel(channel);
+
+                card.innerHTML = `
+                    <div class="absolute inset-0 p-4 flex items-center justify-center bg-white/5">
+                        <img src="${channel.logo}" alt="${channel.name}" class="w-full h-full object-contain drop-shadow-lg transition-transform duration-500 group-hover:scale-110" onerror="this.onerror=null; this.src='https://via.placeholder.com/200x200/333/fff?text=${encodeURIComponent(channel.name.substring(0, 10))}'">
+                    </div>
+                    <!-- Gradient Overlay on Hover -->
+                    <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-3">
+                        <div class="w-full">
+                            <div class="flex justify-between items-center">
+                                <h3 class="text-white font-bold text-sm truncate shadow-black drop-shadow-md">${channel.name}</h3>
+                                <div class="w-6 h-6 rounded-full bg-fb-blue flex items-center justify-center shadow-lg transform scale-0 group-hover:scale-100 transition-transform delay-100">
+                                    <i class="fas fa-play text-white text-[10px]"></i>
+                                </div>
+                            </div>
+                            <div class="text-[10px] text-gray-300 mt-1 flex gap-2">
+                                <span class="uppercase tracking-wider">Live</span>
+                                <span>•</span>
+                                <span>${channel.category}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // --- SEARCH LOGIC ---
+        function setupSearch() {
+            const handleSearch = (e) => {
+                const query = e.target.value.toLowerCase();
+                const filtered = channels.filter(c => c.name.toLowerCase().includes(query) || c.category.toLowerCase().includes(query));
+                renderChannels(filtered);
+            };
+
+            document.getElementById('desktop-search').addEventListener('input', handleSearch);
+            document.getElementById('mobile-search').addEventListener('input', handleSearch);
+
+            // Toggle Mobile Search
+            const btn = document.getElementById('mobile-search-btn');
+            const bar = document.getElementById('mobile-search-bar');
+            btn.addEventListener('click', () => {
+                bar.classList.toggle('hidden');
+                if (!bar.classList.contains('hidden')) {
+                    document.getElementById('mobile-search').focus();
+                }
+            });
+        }
+
+        // --- NAVIGATION ---
+        function scrollToGrid() {
+            document.getElementById('channels-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function playRandomChannel() {
+            const random = channels[Math.floor(Math.random() * channels.length)];
+            loadChannel(random);
+        }
+
+        // --- PLAYER LOGIC ---
+        function loadChannel(channel) {
+            currentChannel = channel;
+            
+            // Reset auto refresh counters
+            autoRefreshCount = 0;
+            stuckCounter = 0;
+            bufferCounter = 0;
+            
+            // UI Switch
+            homeView.style.opacity = '0';
+            setTimeout(() => {
+                homeView.classList.add('hidden');
+                playerView.classList.remove('hidden');
+                playerView.classList.replace('hidden', 'flex');
+                
+                // Update Player Titles
+                document.getElementById('player-title').innerText = channel.name;
+                spinner.style.display = 'flex';
+                bufferingIndicator.classList.add('hidden');
+                errorMsg.classList.replace('flex', 'hidden');
+                errorMsg.classList.add('hidden');
+
+                // Start video monitoring
+                startVideoMonitoring();
+                initHLS(channel.stream);
+            }, 300);
+        }
+
+        function closePlayer() {
+            // Stop monitoring
+            stopVideoMonitoring();
+            
+            // Destroy HLS
+            if(hls) {
+                hls.destroy();
+                hls = null;
+            }
+            video.pause();
+            video.src = '';
+            
+            // Hide refresh indicator
+            refreshIndicator.classList.remove('show');
+            
+            // UI Switch
+            playerView.classList.replace('flex', 'hidden');
+            playerView.classList.add('hidden');
+            homeView.classList.remove('hidden');
+            // Force reflow
+            void homeView.offsetWidth;
+            homeView.style.opacity = '1';
+        }
+
+        function retryStream() {
+            if(currentChannel) {
+                errorMsg.classList.add('hidden');
+                spinner.style.display = 'flex';
+                bufferingIndicator.classList.add('hidden');
+                refreshIndicator.classList.add('show');
+                setTimeout(() => {
+                    refreshIndicator.classList.remove('show');
+                }, 2000);
+                initHLS(currentChannel.stream);
+            }
+        }
+
+        // --- AUTO REFRESH FUNCTIONS ---
+        function startVideoMonitoring() {
+            stopVideoMonitoring();
+            
+            // Start health check interval
+            healthCheckInterval = setInterval(() => {
+                checkVideoHealth();
+            }, 3000); // Check every 3 seconds
+            
+            // Add event listeners for video events
+            video.addEventListener('waiting', handleVideoWaiting);
+            video.addEventListener('playing', handleVideoPlaying);
+            video.addEventListener('stalled', handleVideoStalled);
+            video.addEventListener('error', handleVideoError);
+            video.addEventListener('pause', handleVideoPause);
+            video.addEventListener('play', handleVideoPlay);
+        }
+
+        function stopVideoMonitoring() {
+            if (healthCheckInterval) {
+                clearInterval(healthCheckInterval);
+                healthCheckInterval = null;
+            }
+            
+            // Remove event listeners
+            video.removeEventListener('waiting', handleVideoWaiting);
+            video.removeEventListener('playing', handleVideoPlaying);
+            video.removeEventListener('stalled', handleVideoStalled);
+            video.removeEventListener('error', handleVideoError);
+            video.removeEventListener('pause', handleVideoPause);
+            video.removeEventListener('play', handleVideoPlay);
+        }
+
+        function checkVideoHealth() {
+            if (!video || video.paused || isManuallyPaused) {
+                return;
+            }
+
+            const currentTime = video.currentTime;
+            
+            // Check if video is stuck (time not progressing)
+            if (Math.abs(currentTime - lastVideoTime) < 0.1) {
+                stuckCounter++;
+                
+                // If stuck for 9 seconds (3 checks * 3 seconds each)
+                if (stuckCounter >= 3) {
+                    console.log('Video stuck detected, refreshing...');
+                    refreshStream();
+                    stuckCounter = 0;
+                }
+            } else {
+                stuckCounter = 0;
+                lastVideoTime = currentTime;
+            }
+
+            // Check network state
+            if (video.networkState === 3) { // NETWORK_NO_SOURCE
+                console.log('Network error detected, refreshing...');
+                refreshStream();
+            }
+
+            // Check if video element is in error state
+            if (video.error) {
+                console.log('Video error state detected, refreshing...');
+                refreshStream();
+            }
+        }
+
+        function handleVideoWaiting() {
+            if (!isManuallyPaused) {
+                bufferingIndicator.classList.remove('hidden');
+                bufferCounter++;
+                
+                // If buffering for more than 10 seconds
+                if (bufferCounter >= 4) { // 4 * 3 seconds = 12 seconds
+                    console.log('Extended buffering detected, refreshing...');
+                    refreshStream();
+                    bufferCounter = 0;
+                }
+            }
+        }
+
+        function handleVideoPlaying() {
+            bufferingIndicator.classList.add('hidden');
+            bufferCounter = 0;
+        }
+
+        function handleVideoStalled() {
+            console.log('Video stalled, refreshing...');
+            refreshStream();
+        }
+
+        function handleVideoError() {
+            console.log('Video error event, refreshing...');
+            setTimeout(() => {
+                if (video.error || video.paused) {
+                    refreshStream();
+                }
+            }, 2000);
+        }
+
+        function handleVideoPause() {
+            // Check if pause was manual (user clicked pause button)
+            const playBtn = document.getElementById('play-pause');
+            if (playBtn && playBtn.innerHTML.includes('play')) {
+                isManuallyPaused = true;
+            }
+        }
+
+        function handleVideoPlay() {
+            isManuallyPaused = false;
+            stuckCounter = 0;
+            bufferCounter = 0;
+        }
+
+        function refreshStream() {
+            if (!currentChannel || autoRefreshCount >= 5) {
+                // Max 5 auto-refreshes, then show error
+                console.log('Max auto-refresh attempts reached');
+                errorMsg.classList.remove('hidden');
+                spinner.style.display = 'none';
+                return;
+            }
+            
+            autoRefreshCount++;
+            
+            // Show refresh indicator
+            refreshIndicator.classList.add('show');
+            
+            console.log(`Auto-refreshing stream (attempt ${autoRefreshCount}/5)`);
+            
+            // Destroy existing HLS instance
+            if (hls) {
+                hls.destroy();
+                hls = null;
+            }
+            
+            // Clear video source
+            video.src = '';
+            
+            // Wait a moment then reinitialize
+            setTimeout(() => {
+                spinner.style.display = 'flex';
+                bufferingIndicator.classList.add('hidden');
+                errorMsg.classList.add('hidden');
+                
+                initHLS(currentChannel.stream);
+                
+                // Hide refresh indicator after 2 seconds
+                setTimeout(() => {
+                    refreshIndicator.classList.remove('show');
+                }, 2000);
+                
+            }, 1000);
+        }
+
+        function initHLS(url) {
+            if (Hls.isSupported()) {
+                if(hls) hls.destroy();
+                hls = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true,
+                    maxBufferLength: 30,
+                    maxMaxBufferLength: 60,
+                    maxBufferSize: 60 * 1000 * 1000, // 60MB
+                    maxLoadingDelay: 4,
+                    liveSyncDurationCount: 3,
+                    liveMaxLatencyDurationCount: 10,
+                    // Audio settings to ensure sound works
+                    autoStartLoad: true,
+                    startPosition: -1,
+                    defaultAudioCodec: 'mp4a.40.2',
+                    fragLoadingTimeOut: 20000,
+                    manifestLoadingTimeOut: 20000,
+                    levelLoadingTimeOut: 20000,
+                });
+                
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                
+                hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                    console.log('Manifest parsed, playing video...');
+                    spinner.style.display = 'none';
+                    bufferingIndicator.classList.add('hidden');
+                    
+                    // Try to play automatically
+                    const playPromise = video.play();
+                    
+                    if (playPromise !== undefined) {
+                        playPromise.catch(e => {
+                            console.log("Autoplay blocked, waiting for user interaction");
+                            // Show play button overlay
+                            const bigPlay = document.getElementById('big-play-btn');
+                            bigPlay.style.opacity = '1';
+                            bigPlay.style.cursor = 'pointer';
+                            bigPlay.onclick = () => {
+                                video.play();
+                                bigPlay.style.opacity = '0';
+                            };
+                        });
+                    }
+                });
+                
+                hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+                    // Try to set audio track to the first available
+                    if (hls.audioTracks && hls.audioTracks.length > 0) {
+                        console.log('Audio tracks available:', hls.audioTracks.length);
+                        // Try to find an audio track with audio
+                        for (let i = 0; i < hls.audioTracks.length; i++) {
+                            if (hls.audioTracks[i]) {
+                                hls.audioTrack = i;
+                                console.log('Set audio track to:', i);
+                                break;
+                            }
+                        }
+                    }
+                });
+                
+                hls.on(Hls.Events.ERROR, (event, data) => {
+                    if (data.fatal) {
+                        console.error('HLS fatal error:', data.type);
+                        switch (data.type) {
+                            case Hls.ErrorTypes.NETWORK_ERROR:
+                                console.error("Network Error, trying to recover...");
+                                hls.startLoad();
+                                break;
+                            case Hls.ErrorTypes.MEDIA_ERROR:
+                                console.error("Media Error, trying to recover...");
+                                hls.recoverMediaError();
+                                break;
+                            default:
+                                console.error("Unrecoverable error, refreshing stream...");
+                                // Wait 2 seconds then refresh
+                                setTimeout(() => {
+                                    refreshStream();
+                                }, 2000);
+                                break;
+                        }
+                    }
+                });
+
+                // Monitor HLS buffering
+                hls.on(Hls.Events.BUFFER_CREATED, () => {
+                    bufferingIndicator.classList.add('hidden');
+                    bufferCounter = 0;
+                });
+
+                hls.on(Hls.Events.BUFFER_APPENDING, () => {
+                    bufferingIndicator.classList.add('hidden');
+                    bufferCounter = 0;
+                });
+                
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                // For Safari
+                console.log('Using native HLS (Safari)');
+                video.src = url;
+                video.addEventListener('loadedmetadata', () => {
+                    spinner.style.display = 'none';
+                    bufferingIndicator.classList.add('hidden');
+                    
+                    // For Safari, try to ensure audio is enabled
+                    video.muted = false;
+                    video.volume = 1.0;
+                    
+                    const playPromise = video.play();
+                    if (playPromise !== undefined) {
+                        playPromise.catch(e => {
+                            console.log("Safari autoplay blocked");
+                            const bigPlay = document.getElementById('big-play-btn');
+                            bigPlay.style.opacity = '1';
+                            bigPlay.style.cursor = 'pointer';
+                            bigPlay.onclick = () => {
+                                video.play();
+                                bigPlay.style.opacity = '0';
+                            };
+                        });
+                    }
+                });
+                video.addEventListener('error', (e) => {
+                    console.error('Native HLS error:', e);
+                    setTimeout(() => {
+                        refreshStream();
+                    }, 2000);
+                });
+            }
+        }
+
+        // --- CUSTOM CONTROLS ---
+        function setupPlayerControls() {
+            const playBtn = document.getElementById('play-pause');
+            const muteBtn = document.getElementById('mute-btn');
+            const fullBtn = document.getElementById('fullscreen-btn');
+            const volSlider = document.getElementById('vol-slider');
+            const pipBtn = document.getElementById('pip-btn');
+            const bigPlay = document.getElementById('big-play-btn');
+
+            // Play/Pause
+            const togglePlay = () => {
+                if (video.paused) {
+                    video.play();
+                    playBtn.innerHTML = '<i class="fas fa-pause"></i>';
+                    bigPlay.innerHTML = '<i class="fas fa-play"></i>';
+                    // Animate Big Play Button briefly
+                    bigPlay.style.opacity = '1';
+                    bigPlay.style.transform = 'scale(1.5)';
+                    setTimeout(() => { bigPlay.style.opacity = '0'; }, 500);
+                } else {
+                    video.pause();
+                    playBtn.innerHTML = '<i class="fas fa-play"></i>';
+                    bigPlay.innerHTML = '<i class="fas fa-pause"></i>';
+                    bigPlay.style.opacity = '1';
+                    setTimeout(() => { bigPlay.style.opacity = '0'; }, 500);
+                }
+            };
+            
+            playBtn.addEventListener('click', togglePlay);
+            video.addEventListener('click', togglePlay);
+
+            // Volume
+            volSlider.addEventListener('input', (e) => {
+                video.volume = e.target.value;
+                video.muted = false;
+                updateVolIcon(e.target.value);
+            });
+
+            muteBtn.addEventListener('click', () => {
+                video.muted = !video.muted;
+                if(video.muted) {
+                    muteBtn.innerHTML = '<i class="fas fa-volume-mute"></i>';
+                    volSlider.value = 0;
+                } else {
+                    video.volume = 1;
+                    volSlider.value = 1;
+                    muteBtn.innerHTML = '<i class="fas fa-volume-up"></i>';
+                }
+            });
+
+            function updateVolIcon(val) {
+                if(val == 0) muteBtn.innerHTML = '<i class="fas fa-volume-mute"></i>';
+                else if(val < 0.5) muteBtn.innerHTML = '<i class="fas fa-volume-down"></i>';
+                else muteBtn.innerHTML = '<i class="fas fa-volume-up"></i>';
+            }
+
+            // Fullscreen
+            fullBtn.addEventListener('click', () => {
+                if (!document.fullscreenElement) {
+                    if(playerView.requestFullscreen) playerView.requestFullscreen();
+                    else if(video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                } else {
+                    document.exitFullscreen();
+                }
+            });
+
+            // PIP
+            pipBtn.addEventListener('click', async () => {
+                if (document.pictureInPictureElement) {
+                    await document.exitPictureInPicture();
+                } else if (document.pictureInPictureEnabled) {
+                    await video.requestPictureInPicture();
+                }
+            });
+
+            // Activity Monitor (Hide controls when idle)
+            let activityTimeout;
+            const controls = document.getElementById('controls-overlay');
+            const resetActivity = () => {
+                controls.style.opacity = '1';
+                controls.style.cursor = 'auto';
+                clearTimeout(activityTimeout);
+                activityTimeout = setTimeout(() => {
+                    if(!video.paused) {
+                        controls.style.opacity = '0';
+                        controls.style.cursor = 'none';
+                    }
+                }, 3000);
+            };
+
+            playerView.addEventListener('mousemove', resetActivity);
+            playerView.addEventListener('click', resetActivity);
+            playerView.addEventListener('touchstart', resetActivity);
+        }
+
+    </script>
+</body>
+</html>
